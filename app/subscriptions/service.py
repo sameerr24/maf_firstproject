@@ -20,6 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session, selectinload
 
 from app import constants as C
+from app.recommendation_cache import mark_changed as recommendations_changed
 from app.errors import Conflict, NotFound, ValidationError
 from app.models import (
     CancellationRequest, Customer, DeliveryOccurrence, Inventory, InventoryMovement, Product, Subscription,
@@ -435,6 +436,7 @@ def create_subscription(session: Session, customer_id: str, data: dict,
             live = _live_subscription(session, customer_id, p.product_id)
             raise already_subscribed(live.subscription_id if live else None) from None
         raise
+    recommendations_changed(session, customer_id)        # a subscribed product is no longer recommended
     session.refresh(sub)
     return subscription_to_dict(sub)
 
@@ -495,6 +497,8 @@ def update_subscription(session: Session, customer_id: str, subscription_id: int
                               details={"field": "paused_until"})
 
     session.flush()
+    if status is not None:                               # e.g. a pause, if the engine ever excludes paused
+        recommendations_changed(session, customer_id)
     _reset_subscription_fee_if_no_active(session, customer_id)
     session.refresh(sub)
     return subscription_to_dict(sub)
@@ -534,6 +538,7 @@ def cancel_subscription(session: Session, customer_id: str, subscription_id: int
         sub.next_delivery_date = None
         sub.paused_until = None
         session.flush()
+        recommendations_changed(session, customer_id)    # the product can be recommended again
     _reset_subscription_fee_if_no_active(session, customer_id)
     session.refresh(sub)
     return subscription_to_dict(sub)

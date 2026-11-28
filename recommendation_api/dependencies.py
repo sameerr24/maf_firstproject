@@ -13,6 +13,8 @@ from customer_auth.storage import AuthStore
 from database.connection import make_engine
 from recommendation_api.service import RecommendationService
 from recommendation_engine import RecommendationEngine, load_config
+from recommendation_engine.cache import RecommendationCache
+from recommendation_engine.data.sql_repository import SqlPurchaseRepository
 
 _lock = threading.Lock()
 
@@ -25,7 +27,12 @@ def get_recommendation_service(request: Request) -> RecommendationService:
             service = getattr(state, "recommendation_service", None)
             if service is None:
                 config = load_config(state.settings.scoring_config_path)
-                service = RecommendationService(RecommendationEngine(config=config))
+                repository = SqlPurchaseRepository(
+                    order_sources=config.history.order_sources,
+                    inactive_subscription_statuses=config.eligibility.inactive_subscription_statuses,
+                    catalog_cache_seconds=state.settings.catalog_cache_seconds)
+                service = RecommendationService(RecommendationEngine(repository=repository, config=config),
+                                                cache=RecommendationCache.from_env())
                 state.recommendation_service = service
     return service
 
