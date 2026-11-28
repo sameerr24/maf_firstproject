@@ -1,4 +1,4 @@
--- 004: one reusable Razorpay UPI Autopay mandate per customer.
+-- 008: one reusable Razorpay UPI Autopay mandate per customer.
 -- Apply once to the shared database. The application stores gateway IDs only, never
 -- UPI PINs, account credentials, or payment instrument details.
 

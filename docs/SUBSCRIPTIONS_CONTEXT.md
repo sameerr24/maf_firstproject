@@ -37,7 +37,8 @@ Added by Shubham's migration:
 - orders: source ('manual' | 'subscription'), delivery_slot
 - inventory(product_id PK, available_qty CHECK >= 0, updated_at)
 - subscriptions: customer_id, product_id, quantity, frequency_days, unit_price_at_subscription, status ACTIVE|PAUSED|CANCELLED, next_delivery_date, preferred_slot, paused_until, recommended_quantity, recommended_frequency_days, timestamps. Partial unique index `uq_live_subscription` allows one non-cancelled subscription per customer + product.
-- delivery_occurrences: one row per delivery cycle. Status SCHEDULED, NOTIFIED, APPROVED, ORDER_PLACED, SKIPPED, DELAYED, OUT_OF_STOCK, CANCELLED. skip_reason USER_SKIP | NO_RESPONSE | OUT_OF_STOCK, delay_days, delivery_slot, unit_price_at_order, notified_at, response_deadline, responded_at, order_id. UNIQUE(subscription_id, scheduled_date).
+- delivery_occurrences: one row per delivery cycle. Status SCHEDULED, NOTIFIED, APPROVED, ORDER_PLACED, SKIPPED, DELAYED, OUT_OF_STOCK, CANCELLED, STOCK_HOLD (migration 004). skip_reason USER_SKIP | NO_RESPONSE | OUT_OF_STOCK | OPERATIONAL (migration 006, admin skip), delay_days, delivery_slot, unit_price_at_order, notified_at, response_deadline, hold_until (004), responded_at, order_id. UNIQUE(subscription_id, scheduled_date).
+- inventory_movements (migration 005): product_id, delta (≠ 0), reason RESTOCK | ADJUST | ORDER, occurrence_id, note, created_at. Every stock change is logged.
 - whatsapp_messages: wa_message_id UNIQUE (for webhook dedupe), occurrence_id, customer_id, direction, message_type, payload jsonb.
 RLS is enabled with no policies. Flask connects with the postgres connection string, so it bypasses RLS. React talks only to Flask, never directly to Supabase.
 
@@ -50,9 +51,10 @@ RLS is enabled with no policies. Flask connects with the postgres connection str
 - Subscription-generated orders go into the same `orders`/`order_items` tables with source='subscription', item_count=1, unit_count=quantity. Order ID format to confirm with Sameer (suggestion: `SUB-<occurrence_id>`).
 
 ## Scheduler (APScheduler, inside Flask)
-- Job A (every few minutes): for ACTIVE subscriptions whose next_delivery_date is within the lead time (~24h) and that have no occurrence yet, create an occurrence. Soft stock check: if out of stock, mark OUT_OF_STOCK, notify, and advance the date. Otherwise send the reminder template, set status NOTIFIED and set response_deadline.
+- Job A (every few minutes): for ACTIVE subscriptions whose next_delivery_date is within the lead time (~24h) and that have no occurrence yet, create an occurrence. Soft stock check, counting stock already promised to reminders awaiting a reply: if short, the delivery is **held** (STOCK_HOLD, no message) until 18:00 the day before delivery, for the admin to restock (see "Stock holds" below). Otherwise send the reminder template, set status NOTIFIED and set response_deadline.
+- Holds (each run, after job B): a hold the stock now covers gets the normal reminder; a hold past hold_until becomes OUT_OF_STOCK, the customer gets the out-of-stock notice and the date advances. `release_holds()` does the same right after an admin restock.
 - Job B: occurrences still NOTIFIED after response_deadline are **auto-skipped** (status SKIPPED, skip_reason NO_RESPONSE). Send the `delivery_skipped_notice` template (it must be a template, because no 24h window is open), then advance next_delivery_date.
-- Approve: in one transaction, `SELECT ... FOR UPDATE` on the inventory row, check and decrement stock, create the order and order_items, and set status ORDER_PLACED. If stock ran out, reply "out of stock".
+- Approve: in one transaction, `SELECT ... FOR UPDATE` on the inventory row, check and decrement stock (logging an ORDER movement), create the order and order_items, and set status ORDER_PLACED. If stock ran out, reply "out of stock".
 - Delay: shift this delivery by N days, computed from the original schedule so the cycle doesn't drift.
 - Demo endpoint `POST /api/dev/run-scheduler?now=<iso>` for "time travel" during the demo.
 - Scheduler delivery status/deadline is committed before the Telegram notification is sent. This lets the web pending-delivery view and an immediate Telegram button callback find the occurrence even if the scheduler HTTP request is still waiting for Telegram; the endpoint returns its JSON summary after sending finishes.
@@ -83,8 +85,8 @@ mandate frequency. A confirmed mandate is shared by the customer's subscriptions
 
 This enrollment does not charge for deliveries or enable unattended charges. Delivery
 charges are not implemented here; customer approval must remain required before any
-future charge is initiated. Apply `migrations/sql/004_customer_autopay_mandates.sql`
-before using the endpoints:
+future charge is initiated. For a new database, apply
+`migrations/sql/008_customer_autopay_mandates.sql` after the admin migrations:
 
 - `GET /api/payments/autopay`
 - `POST /api/payments/autopay/setup`
@@ -95,6 +97,11 @@ The subscription page uses an existing active mandate rather than offering the "
 choice. The disable control requests cancellation of the Razorpay token; a `cancellation_initiated`
 response means Razorpay and the bank have not yet confirmed final closure. Test-mode users can
 start a fresh authorization from the Autopay panel after cancellation has been requested.
+The Autopay and subscription-fee migrations were applied to the shared Supabase database
+before the admin migrations were numbered; they are now numbered 008 and 009 to keep the
+combined migration sequence unique. Do not reapply them to that existing database.
+
+Admin app (separate, 127.0.0.1:5002, see `docs/ADMIN_PANEL_CONTEXT.md`): GET /api/admin/at-risk · GET /api/admin/inventory · POST /api/admin/inventory/:product_id/{restock,adjust} · GET /api/admin/inventory/:product_id/movements · GET /api/admin/subscriptions · POST /api/admin/subscriptions/:id/{delay,skip} · POST /api/admin/subscriptions/:id/cancel-request[/withdraw]
 
 ## Decisions (agreed with Sameer, 2026-11-24)
 
@@ -121,7 +128,7 @@ start a fresh authorization from the Autopay panel after cancellation has been r
 - `order_id = SUB-<occurrence_id>`, `order_item_id = SUBI-<occurrence_id>` (IDs are at most 20 characters).
 - `order_datetime` is **naive Asia/Kolkata time**, and `order_date = order_datetime.date()`. The column has no time zone and a CHECK requires them to match, so UTC would break orders between 00:00 and 05:30 IST.
 - `source='subscription'`, `item_count=1`, `unit_count=quantity`, `unit_price=unit_price_at_subscription` (or the accepted new price), `line_total = quantity * unit_price` exactly, and `order_total = line_total + subscription_fee`.
-- A one-time ₹1 fee is recorded in the first approved order while the customer has an active subscription period. It is not collected as a payment in this demo. Existing active subscriptions are treated as already covered; pausing or cancelling the last active subscription resets the fee for a later active period. Apply `migrations/sql/005_subscription_fee.sql` before deploying this behavior.
+- A one-time ₹1 fee is recorded in the first approved order while the customer has an active subscription period. It is not collected as a payment in this demo. Existing active subscriptions are treated as already covered; pausing or cancelling the last active subscription resets the fee for a later active period. Apply `migrations/sql/009_subscription_fee.sql` before deploying this behavior on a new database.
 
 **Recommendations** (Sameer)
 - He learns only from `source='manual'` orders, so subscriptions don't feed back into their own cadence.
@@ -161,6 +168,26 @@ start a fresh authorization from the Autopay panel after cancellation has been r
 - Reminder, out-of-stock and auto-skip messages are sent as the product's photo with the message text as its caption and the same buttons. The photo is the website's local copy (`frontend/public/products/<sku>.jpg`), uploaded once per process; later sends reuse Telegram's file_id.
 - No image file, a caption over 1024 characters, or a failed photo send: the plain text message goes out instead, so a reminder is never lost over a picture. A blocked bot is not retried.
 - WhatsApp (product) would do the same with an image header on the template.
+
+**Stock holds instead of immediate out-of-stock** (Shubham, 2026-11-28)
+- At reminder time, a delivery the stock can't cover is held (`STOCK_HOLD`, `hold_until` = 18:00 IST the day before delivery, `STOCK_HOLD_UNTIL_LOCAL_TIME`) and nobody is messaged. It shows on the admin panel's At-risk page.
+- Restocking from the admin panel sends the normal reminder right away (oldest delivery first, each counting the stock promised by the ones before it). 18:00 leaves 3 hours to reply before the 21:00 deadline.
+- Not restocked by 18:00: OUT_OF_STOCK and the out-of-stock notice, exactly as before. A reminder created after 18:00 the day before goes straight to out of stock.
+- Free stock = on hand minus units promised to reminders awaiting a reply. Before, each subscription was checked alone, so with 5 in stock and two orders of 3 both were reminded and the second approval failed; now the second is held.
+- Pause, cancel and "Skip next" clear a hold like any pending delivery. Approval keeps its own hard check, so nothing is charged without stock.
+
+**Admin delay / skip for operational reasons** (Shubham, 2026-11-28)
+- From the admin panel, a delivery nobody has approved yet (held, reminded, delayed, or the upcoming one with no reminder yet) can be delayed by 1-2 days (same limits as the customer: at most 2 in total, before the next cycle) or skipped. Approved orders can't be changed this way.
+- Delay: the delivery becomes DELAYED (cycle unchanged); the scheduler sends a fresh reminder before the new date, which must be approved again. Skip: SKIPPED / OPERATIONAL and the subscription moves to its next cycle.
+- The customer is told with `delivery_delayed_operational_notice` / `delivery_skipped_operational_notice` ("Due to operational delays, ..."). Nothing is charged.
+- Delaying or skipping a reminder awaiting a reply frees the stock it had promised, so held deliveries of that product are released right after. A delivery dated today or earlier can't be changed.
+
+**Admin cancellation requests: the customer confirms** (Shubham, 2026-11-28; `app/subscriptions/cancellation.py`, migration 007)
+- The admin can't cancel a subscription; they ask the customer to confirm (`cancellation_requests`, status PENDING, one pending per subscription). The customer gets `subscription_cancellation_request` on Telegram ("Due to operational reasons, ...", buttons Yes, cancel it / Keep my subscription) and a "Please confirm" banner on the dashboard card.
+- On request, unapproved open deliveries (held, reminded, delayed) are cancelled (chat reminder buttons removed, promised stock released to holds) and next_delivery_date moves past the cancelled date. While pending, the scheduler sends no reminders for that subscription and admin Delay / Skip are refused (`cancel_requested`).
+- The first answer wins, on either channel (subscription row locked, then the request): Yes runs the normal `cancel_subscription`; Keep sets DECLINED and reminders resume (a date missed meanwhile moves to the next cycle). The other channel then says it was already answered; a dashboard answer removes the chat buttons and posts the confirmation there ("Done on the website").
+- A normal cancel by the customer while a request is pending marks it CONFIRMED. The admin can withdraw (WITHDRAWN): the chat buttons go and the customer is told the subscription continues.
+- Customer endpoints: `POST /api/subscriptions/:id/cancel-request/{confirm,decline}`; subscription JSON has `cancel_request` ({request_id, requested_at} while pending, else null). No timeout: a request stays pending until answered or withdrawn.
 
 ## Still open
 - Nothing blocking. Demo prep: rotate the bot token, pick the demo customer, reset test data.

@@ -1,8 +1,8 @@
 """Bridge to Sameer's recommendation engine (recommendation_engine) for subscription drafts.
 
 The engine is the only implementation of the scoring; nothing is re-computed here. It runs on
-the caller's database engine (a SqlPurchaseRepository over the session's bind), so a request
-reads the same database it writes to (and tests stay inside their throwaway schema).
+the caller's database connection, so a draft reuses its request's checked-out connection and
+tests stay inside their throwaway schema.
 
 The engine's own rules apply: purchase history is manual orders only, the reference date
 comes from scoring_config.json, and products the customer already subscribes to are not
@@ -45,7 +45,7 @@ def _config():
 
 def _engine_for(session: Session) -> RecommendationEngine:
     config = _config()
-    repo = SqlPurchaseRepository(session.get_bind(), order_sources=config.history.order_sources,
+    repo = SqlPurchaseRepository(session.connection(), order_sources=config.history.order_sources,
                                  inactive_subscription_statuses=config.eligibility.inactive_subscription_statuses)
     return RecommendationEngine(repository=repo, config=config)
 

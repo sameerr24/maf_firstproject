@@ -1,4 +1,4 @@
--- 005: record a one-time subscription fee in the first approved order of an active period.
+-- 009: record a one-time subscription fee in the first approved order of an active period.
 -- Apply once to the database before deploying the matching application code.
 
 BEGIN;
