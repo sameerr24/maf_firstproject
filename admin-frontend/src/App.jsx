@@ -26,22 +26,23 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="topbar__brand">
-          <span className="logo" aria-hidden="true" />
-          <span>Inventory admin</span>
-          <span className="local-tag" title="Runs on this computer only; no login by design.">local only</span>
+        <div className="topbar__inner">
+          <div className="topbar__brand">
+            <img className="topbar__logo" src="/4car-logo.png" alt="4Car" />
+            <span>    Admin</span>
+          </div>
+          <nav className="nav" aria-label="Admin">
+            {NAV.map(([page, label]) => (
+              <a key={page} href={toHash(page)} className={route.page === page ? "is-active" : ""}
+                 aria-current={route.page === page ? "page" : undefined}>
+                {label}
+                {page === "at-risk" && atRisk > 0 && (
+                  <span className="badge" aria-label={`${atRisk} at risk`}>{atRisk}</span>
+                )}
+              </a>
+            ))}
+          </nav>
         </div>
-        <nav className="nav" aria-label="Admin">
-          {NAV.map(([page, label]) => (
-            <a key={page} href={toHash(page)} className={route.page === page ? "is-active" : ""}
-               aria-current={route.page === page ? "page" : undefined}>
-              {label}
-              {page === "at-risk" && atRisk > 0 && (
-                <span className="badge" aria-label={`${atRisk} at risk`}>{atRisk}</span>
-              )}
-            </a>
-          ))}
-        </nav>
       </header>
       <main className="main">
         {route.page === "at-risk" && <AtRiskPage onChanged={setAtRisk} />}

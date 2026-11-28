@@ -253,7 +253,7 @@ export default function LoginPage({ onLogin, initialError = null }) {
 
         {!requestId && (
           <p className="login__hint">
-            {mode === "register" ? "Already registered? " : "New to Smart Reorder? "}
+            {mode === "register" ? "Already registered? " : "New to 4Car? "}
             <button type="button" className="link-btn" disabled={pending}
                     onClick={() => switchMode(mode === "register" ? "login" : "register")}>
               {mode === "register" ? "Sign in" : "Create account"}

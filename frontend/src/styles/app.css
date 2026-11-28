@@ -48,9 +48,8 @@ button:disabled { cursor: not-allowed; }
 .accent { color: var(--brand-700); }
 
 /* ---------- brand ---------- */
-.brand { display: inline-flex; align-items: center; gap: .55rem; font-weight: 800; font-size: 1.15rem; color: var(--ink); }
-.brand__mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--brand-700); color: #fff; box-shadow: var(--shadow-sm); }
-.brand__name span { color: var(--brand-700); }
+.brand { display: inline-flex; align-items: center; color: var(--ink); }
+.brand__logo { display: block; width: 88px; height: auto; }
 
 /* ---------- buttons ---------- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; border-radius: 999px; border: 1px solid transparent; padding: .7rem 1.2rem; font-weight: 650; transition: background .15s, box-shadow .15s, transform .05s; }
@@ -214,9 +213,10 @@ button:disabled { cursor: not-allowed; }
   .scroll-panel { height: auto; min-height: 0; overflow: visible; padding: .5rem; border: 0; background: none; }
   .hero__meta { text-align: left; }
   .sub-page__product { grid-template-columns: 80px 1fr; }
+  .brand__logo { width: 80px; }
 }
 
 .btn--sm, .header__who strong { white-space: nowrap; }
 @media (max-width: 420px) {
-  .header .brand__name { display: none; }
+  .brand__logo { width: 68px; }
 }
