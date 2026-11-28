@@ -1,5 +1,9 @@
+import os
 import sys
 from pathlib import Path
+
+# Tests never use the developer's Redis (REDIS_URL in .env): real env vars win over .env.
+os.environ["REDIS_URL"] = ""
 
 import pytest
 

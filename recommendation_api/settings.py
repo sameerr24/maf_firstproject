@@ -9,6 +9,10 @@ Database credentials are NOT read here: the recommendation engine's repository u
     REC_API_SCORING_CONFIG path to an alternative scoring_config.json (default: the bundled one)
     REC_API_DOCS           true/false: serve /docs and /openapi.json (default true)
     REC_API_HOST / REC_API_PORT  used by `python -m recommendation_api` (default 127.0.0.1:8000)
+    REC_API_CATALOG_CACHE_SECONDS  keep the product catalogue and latest purchase date in memory
+                           this long (default 600; 0 turns it off)
+    REDIS_URL / REC_CACHE_TTL_SECONDS  optional Redis cache of whole results
+                           (see recommendation_engine/cache.py)
 
 Authentication (shared with the Flask app, see customer_auth):
     AUTH_SECRET_KEY            required, >= 32 characters; the app refuses to start without it
@@ -44,6 +48,7 @@ class ApiSettings:
     docs_enabled: bool = True
     host: str = "127.0.0.1"
     port: int = 8000
+    catalog_cache_seconds: int = 600
     msg91_widget_id: str | None = None
     msg91_token_auth: str | None = field(default=None, repr=False)
     msg91_authkey: str | None = field(default=None, repr=False)
@@ -59,7 +64,11 @@ class ApiSettings:
         port = os.getenv("REC_API_PORT", "8000").strip()
         if not port.isdigit():
             raise ValueError(f"REC_API_PORT must be a number (got {port!r})")
+        catalog = (os.getenv("REC_API_CATALOG_CACHE_SECONDS") or "600").strip()
+        if not catalog.isdigit():
+            raise ValueError(f"REC_API_CATALOG_CACHE_SECONDS must be a whole number (got {catalog!r})")
         return cls(auth=AuthSettings.from_env(), cors_origins=cors, log_level=level,
+                   catalog_cache_seconds=int(catalog),
                    scoring_config_path=(os.getenv("REC_API_SCORING_CONFIG") or "").strip() or None,
                    docs_enabled=_bool(os.getenv("REC_API_DOCS"), True),
                    host=os.getenv("REC_API_HOST", "127.0.0.1").strip() or "127.0.0.1", port=int(port),
