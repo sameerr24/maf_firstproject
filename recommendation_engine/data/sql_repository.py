@@ -28,12 +28,13 @@ from recommendation_engine.errors import DataSourceError
 
 
 class SqlPurchaseRepository:
-    def __init__(self, engine: Engine | None = None, *, order_sources: Iterable[str] = ("manual",),
+    def __init__(self, engine: Engine | Connection | None = None, *, order_sources: Iterable[str] = ("manual",),
                  inactive_subscription_statuses: Iterable[str] = ("CANCELLED",)):
         if engine is None:
             from database.connection import make_engine  # reads DATABASE_URL lazily
             engine = make_engine()
-        self.engine = engine
+        self.connection = engine if isinstance(engine, Connection) else None
+        self.engine = engine.engine if self.connection is not None else engine
         self.order_sources = tuple(order_sources)
         self.inactive_subscription_statuses = tuple(inactive_subscription_statuses)
         self._has_subscriptions: bool | None = None
@@ -51,6 +52,13 @@ class SqlPurchaseRepository:
         if self._pinned.get() is not None:  # nested: reuse the outer connection
             yield
             return
+        if self.connection is not None:
+            token = self._pinned.set(self.connection)
+            try:
+                yield
+            finally:
+                self._pinned.reset(token)
+            return
         try:
             conn = self.engine.connect()
         except SQLAlchemyError as e:
@@ -67,6 +75,8 @@ class SqlPurchaseRepository:
             pinned = self._pinned.get()
             if pinned is not None:
                 return fn(pinned)
+            if self.connection is not None:
+                return fn(self.connection)
             with self.engine.connect() as conn:
                 return fn(conn)
         except SQLAlchemyError as e:

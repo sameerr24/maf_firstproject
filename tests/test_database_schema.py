@@ -37,10 +37,12 @@ def test_model_columns_match_csv_header_exactly(model):
 
 
 def test_app_managed_columns():
-    """Columns added by the subscriptions migration: not in the CSVs, and loadable without them."""
+    """Columns added by app migrations: not in the CSVs, and loadable without them."""
     app = {m.__tablename__: [c.name for c in app_columns(m.__table__)] for m in LOAD_ORDER}
-    assert app == {"products": [], "customers": ["customer_name", "phone_e164", "whatsapp_opt_in"],
-                   "orders": ["source", "delivery_slot"], "order_items": [], "customer_product_profiles": []}
+    assert app == {"products": [],
+                   "customers": ["customer_name", "phone_e164", "whatsapp_opt_in", "subscription_fee_recorded"],
+                   "orders": ["source", "delivery_slot", "subscription_fee"],
+                   "order_items": [], "customer_product_profiles": []}
     for m in LOAD_ORDER:
         for c in app_columns(m.__table__):
             assert c.nullable or c.server_default is not None, f"{c} must be nullable or have a server default"
