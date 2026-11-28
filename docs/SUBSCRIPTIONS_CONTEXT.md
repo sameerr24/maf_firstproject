@@ -57,6 +57,14 @@ RLS is enabled with no policies. Flask connects with the postgres connection str
 - Approve: in one transaction, `SELECT ... FOR UPDATE` on the inventory row, check and decrement stock (logging an ORDER movement), create the order and order_items, and set status ORDER_PLACED. If stock ran out, reply "out of stock".
 - Delay: shift this delivery by N days, computed from the original schedule so the cycle doesn't drift.
 - Demo endpoint `POST /api/dev/run-scheduler?now=<iso>` for "time travel" during the demo.
+- For a GUI, set `DEV_ENDPOINTS=1` in your local `.env`, restart the customer Flask app, then
+  import `postman/scheduler-demo.postman_collection.json` into Postman. Set the collection
+  variable `now` to an ISO datetime and send **Run scheduler at simulated time**. No API or
+  Postman credentials are needed.
+- **This is not a dry run:** it runs the real scheduler against the database in `DATABASE_URL`,
+  updates delivery/subscription rows, and may send Telegram messages. Use a local/disposable
+  database for demos; do not point it at shared or production data. Never enable
+  `DEV_ENDPOINTS` in production.
 - Scheduler delivery status/deadline is committed before the Telegram notification is sent. This lets the web pending-delivery view and an immediate Telegram button callback find the occurrence even if the scheduler HTTP request is still waiting for Telegram; the endpoint returns its JSON summary after sending finishes.
 
 ## WhatsApp (Meta Cloud API, free test number, up to 5 recipient numbers)
