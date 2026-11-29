@@ -57,17 +57,39 @@ def safe_url(url: URL | str) -> str:
     return make_url(url).render_as_string(hide_password=True)
 
 
+SUPABASE_POOLER_SUFFIX = ".pooler.supabase.com"
+SUPABASE_SESSION_PORT = 5432
+SUPABASE_TRANSACTION_PORT = 6543
+
+
+def transaction_pooler_url(url: URL | str | None = None) -> URL:
+    """DATABASE_URL switched from Supabase's session pooler (5432) to its transaction pooler (6543).
+
+    The session pooler gives each client its own server connection and allows only a few
+    clients (15 on this project) for everyone together; the transaction pooler shares server
+    connections between transactions and accepts far more clients. Only for code that keeps
+    no session state between transactions (no session advisory locks, SET, LISTEN or temp
+    tables). Other URLs (a local database, a custom port) are returned unchanged.
+    """
+    url = make_url(url) if url is not None else get_database_url()
+    host = (url.host or "").lower()
+    if host.endswith(SUPABASE_POOLER_SUFFIX) and url.port in (None, SUPABASE_SESSION_PORT):
+        return url.set(port=SUPABASE_TRANSACTION_PORT)
+    return url
+
+
 def make_engine(url: URL | str | None = None, *, search_path: str | None = None, **kwargs) -> Engine:
     """Create an engine with a small per-process pool for the shared Supabase database.
 
-    The scheduler can hold its advisory-lock connection while processing a job and sending
+    At most 3 connections per engine, but only 1 is kept open while idle: connections beyond
+    it are closed when returned, so a quiet process holds a single pooler slot. The scheduler can hold its advisory-lock connection while processing a job and sending
     a notification that overlaps a customer request. ``search_path`` pins a PostgreSQL
     schema (used for test isolation). Callers can override pool sizing through kwargs when
     a dedicated database needs more capacity.
     """
     url = make_url(url) if url is not None else get_database_url()
-    kwargs.setdefault("pool_size", 3)
-    kwargs.setdefault("max_overflow", 0)
+    kwargs.setdefault("pool_size", 1)
+    kwargs.setdefault("max_overflow", 2)
     connect_args = kwargs.pop("connect_args", {})
     connect_args.setdefault("connect_timeout", 10)
     connect_args.setdefault("application_name", "smart-reorder-recsys")
