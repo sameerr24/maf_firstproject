@@ -240,6 +240,7 @@ it with their own `.env`.
 
 | Document | What's in it |
 |---|---|
+| [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) | **start here:** the whole system end to end (problem, architecture, stack, data, every flow, Q&A) |
 | [docs/RECOMMENDATION_ENGINE.md](docs/RECOMMENDATION_ENGINE.md) | the engine: methodology, scoring, configuration, API, auth |
 | [docs/DATA_PIPELINE.md](docs/DATA_PIPELINE.md) | the catalogue, synthetic purchase history, database schema, shared-database rules |
 | [docs/SUBSCRIPTIONS_CONTEXT.md](docs/SUBSCRIPTIONS_CONTEXT.md) | subscriptions, scheduler, Autopay, decision log |
