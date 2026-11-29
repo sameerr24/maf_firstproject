@@ -1,7 +1,7 @@
 # Smart Reorder & Subscription Shopping
 
-An internship proof of concept for a grocery store that predicts **when** each customer
-will need to reorder everyday products (milk, rice, toothpaste, ...) and lets them
+A grocery reordering service that predicts **when** each customer will need to reorder
+everyday products (milk, rice, toothpaste, ...) and lets them
 subscribe to them. Nothing is ever ordered or charged without the customer's explicit
 approval of each delivery.
 
@@ -17,8 +17,8 @@ approval of each delivery.
 - **Admin panel** (local only). Inventory and restocking, deliveries at risk, delaying or
   skipping a delivery for operational reasons, and cancellation requests the customer
   confirms.
-- **Autopay** (Razorpay UPI test mode) and a one-time ₹1 subscription fee, both for the
-  demo only: no real money moves.
+- **Autopay** through Razorpay UPI (test mode), and a one-time ₹1 subscription fee that is
+  recorded on the first order but not collected.
 
 The chat channel is a **Telegram bot**, standing in for WhatsApp (see
 [docs/WHATSAPP_TEMPLATES.md](docs/WHATSAPP_TEMPLATES.md) for the message templates).
@@ -78,7 +78,7 @@ database/                connection handling and the core table models
 frontend/                customer website (React + Vite)
 admin-frontend/          admin website (React + Vite)
 migrations/sql/          SQL migrations for the shared database
-scripts/                 data pipeline, database setup, demo seeding, engine CLI
+scripts/                 data pipeline, database setup, sample-data seeding, engine CLI
 data/                    raw catalogue, processed products, synthetic purchase history
 tests/                   pytest suite (unit tests, plus PostgreSQL tests on a local database)
 docs/                    design notes and decision logs
@@ -119,7 +119,7 @@ One terminal per process, from the repository root:
 
 # 2. Customer API (Flask)                        http://localhost:5001/api/health
 .venv/bin/flask --app run run --port 5001
-#    for demo time travel, start it with DEV_ENDPOINTS=1 (see below)
+#    for time travel, start it with DEV_ENDPOINTS=1 (see below)
 
 # 3. Telegram bot: needs TELEGRAM_BOT_TOKEN; run it on ONE machine only
 .venv/bin/flask --app run telegram-poll
@@ -148,7 +148,7 @@ releases or expires stock holds.
 
 - **Automatic:** set `SCHEDULER_ENABLED=1` in `.env`. It then runs inside the customer API
   every `SCHEDULER_INTERVAL_MINUTES` (default 5). It is off by default.
-- **On demand (demos):** start the customer or admin API with `DEV_ENDPOINTS=1` and run the
+- **On demand (testing):** start the customer or admin API with `DEV_ENDPOINTS=1` and run the
   scheduler as if it were another moment:
 
   ```bash
@@ -166,7 +166,7 @@ A customer receives reminders only when all three hold:
 - they have linked the bot by opening it, tapping **Start** and sharing their phone number
   (it must match `customers.phone_e164`).
 
-New registrations start with consent off; it is turned on in the database for the demo
+New registrations start with consent off; it is turned on in the database for test
 accounts.
 
 ---
@@ -208,7 +208,7 @@ it with their own `.env`.
   auth sessions, Autopay, ...) are managed by SQL migrations. `migrations/sql/002` to `009`
   are **already applied** on the shared database. Apply new ones once, in order, in the
   Supabase SQL editor, and only after agreeing with your teammate.
-- **Demo data:** `scripts/seed_demo_data.py` fills names, fictional phone numbers and
+- **Sample data:** `scripts/seed_demo_data.py` fills names, fictional phone numbers and
   stock levels (`--dry-run` shows what would change).
 
 **Rules for the shared database:**
@@ -249,15 +249,15 @@ it with their own `.env`.
 
 ---
 
-## Proof-of-concept limits
+## Current limitations
 
 - **Payments are simulated.** Razorpay runs in test mode, and the ₹1 fee is recorded but
   never collected.
-- **The admin panel has no login.** It is only reachable from the machine it runs on.
+- **The admin panel has no login yet.** It is only reachable from the machine it runs on.
 - **Telegram stands in for WhatsApp.**
-- **Everything runs on a developer's laptop.** The bot and the scheduler stop when it
-  sleeps. Telegram keeps button taps for 24 hours, and the scheduler catches up on its
-  next run.
+- **Not deployed yet.** Everything runs on a developer's machine, so the bot and the
+  scheduler stop when it sleeps. Telegram keeps button taps for 24 hours, and the
+  scheduler catches up on its next run.
 - **Product images:** the catalogue's BigBasket image URLs refuse other sites, so the
   website shows downloaded images (`scripts/download_product_images.py`) or a category
   illustration.
